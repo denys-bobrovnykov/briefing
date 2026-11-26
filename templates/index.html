@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Weather Assistant</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">&#9992;</span> Flight Weather Assistant <span class="tag">offline</span></div>
+  <div id="flightline" class="flightline">No flight loaded</div>
+  <button id="brief" class="primary" disabled title="One PDF with weather/EDTO, NOTAM, turbulence and terrain">Briefing guide (PDF)</button>
+</header>
+
+<main>
+  <section class="card" id="loader">
+    <div class="drop" id="drop">
+      <input type="file" id="files" multiple accept=".json,.pdf,.txt" hidden>
+      <p><strong>Drop the flight files here</strong> or <button class="link" id="pick">choose files</button></p>
+      <p class="sub">Flight-plan <b>content file</b> (JSON: airports, cfpWaypoints, etps) + LIDO <b>WX</b> PDF + LIDO <b>NOTAM</b> PDF. Upload the WX / NOTAM files as PDF to get them colour-marked.</p>
+      <div id="picked" class="sub"></div>
+    </div>
+    <div class="row settings" id="settings">
+      <label>Flight <input id="set_flight" placeholder="VN83" size="7" maxlength="10"></label>
+      <label>Aircraft <input id="set_aircraft" list="aclist" placeholder="A359" size="6" maxlength="5"></label><datalist id="aclist"></datalist>
+      <label title="EDTO rule time (diversion limit) used for the margin check">EDTO rule (min) <input id="set_edto_rule_min" type="number" min="0" max="600" size="4"></label>
+      <label title="Minutes from the first waypoint time (ETD) to take-off. T+0 is take-off.">Taxi to take-off (min) <input id="set_taxi_min" type="number" min="0" max="120" size="3"></label>
+      <label title="Only needed when content.airports has no entry for the departure aerodrome">Departure date <input id="set_departure_date" type="date"></label>
+    </div>
+    <p class="sub" id="cloudnote" hidden>Hosted version: your files are kept on the server only for this browser session (deleted after a few hours).
+      <button class="link" id="forget">Delete my data now</button></p>
+    <div class="row">
+      <button class="primary" id="run" disabled>Analyse</button>
+      <button id="sample">Use bundled sample (VN83 02OCT26)</button>
+      <span id="msg" class="sub"></span>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="wx" class="on">1 &middot; Weather / EDTO</button>
+    <button data-tab="notam">2 &middot; NOTAM risks</button>
+    <button data-tab="turb">3 &middot; Turbulence</button>
+    <button data-tab="terr">4 &middot; Terrain &gt; 10 000 ft</button>
+    <button data-tab="set">Minima &amp; policy</button>
+  </nav>
+
+  <section id="tab-wx" class="tab">
+    <div id="empty" class="card sub">Load a flight to see the analysis.</div>
+    <div id="result" hidden>
+      <div class="kpis" id="kpis"></div>
+      <div class="card" id="warnings" hidden></div>
+      <div class="card"><div class="head"><h2>Weather PDF, marked</h2>
+        <div class="row" style="margin:0"><button class="mk" data-kind="wx">Open marked WX PDF</button><span class="sub mkmsg" id="mkmsg-wx"></span></div></div>
+        <div class="sub">Colours the TAF/METAR/SIGMET text the analysis used: green / amber / red by station status, the exact TAF groups that break minima in stronger colour. A copy is saved in the <b>out</b> folder.</div></div>
+
+      <div class="card"><h2>Issues found</h2><div id="findings"></div></div>
+
+      <div class="card"><h2>EDTO diversion points <span class="sub" id="rulemin"></span></h2>
+        <div class="scroll"><table id="etp"></table></div>
+        <p class="sub">Window = earliest alternate arrival to latest arrival + 60 min (SPA.ETOPS.115). Pair coverage: at an ETP either alternate may be used, so one suitable alternate keeps the point covered.</p></div>
+
+      <div class="card"><h2>Alternate adequacy: weather and NOTAM, by period</h2>
+        <div class="scroll"><table id="suit"></table></div><p class="sub" id="suitnote"></p></div>
+
+      <div class="card"><h2>Departure, destination and destination alternates (from content.airports)</h2>
+        <div class="scroll"><table id="stations"></table></div></div>
+
+      <div class="card" id="sigs"><h2>SIGMET in the bundle</h2><div id="sigbody" class="mono small"></div></div>
+      <div class="card" id="assume"><h2>What this analysis assumes</h2><div id="assumebody" class="small"></div></div>
+    </div>
+  </section>
+
+  <section id="tab-notam" class="tab" hidden>
+    <div id="notam-empty" class="card"><h2>NOTAM risks</h2><p class="sub">Upload the LIDO NOTAM bulletin together with the content file and weather.</p></div>
+    <div id="notam-body" hidden>
+      <div class="kpis" id="nkpis"></div>
+      <div class="card"><div class="head"><h2>NOTAM PDF, marked</h2>
+        <div class="row" style="margin:0"><button class="mk" data-kind="notam">Open marked NOTAM PDF</button><span class="sub mkmsg" id="mkmsg-notam"></span></div></div>
+        <div class="sub">Every assessed NOTAM coloured by severity (red critical, orange high, yellow medium, blue low, grey = not in force / no impact), plus a legend and an index of the items to read first. A copy is saved in the <b>out</b> folder.</div></div>
+      <div class="card"><div class="head"><h2>What needs attention</h2>
+        <span class="sub" id="nbulletin"></span></div><div id="nfind"></div></div>
+      <div class="card"><div class="row" style="margin:0">
+        <label><input type="checkbox" id="nlow"> show LOW / INFO items</label>
+        <label><input type="checkbox" id="ninact"> show items not in force in the relevant window</label></div></div>
+      <h3 class="sect">Aerodromes in the content file (departure, destination, alternates, ETP pairs)</h3><div id="nair"></div>
+      <h3 class="sect">Other aerodromes in the bulletin</h3><div id="nother"></div>
+      <h3 class="sect">FIR / area NOTAMs</h3><div id="narea"></div>
+      <div class="card"><h2>How NOTAMs were assessed</h2><div id="nassume" class="small"></div></div>
+    </div>
+  </section>
+  <section id="tab-turb" class="tab" hidden>
+    <div id="turb-empty" class="card"><h2>Turbulence</h2><p class="sub">Load the content file (cfpWaypoints carry the wind-shear index per waypoint).</p></div>
+    <div id="turb-body" hidden>
+      <div class="kpis" id="bkpis"></div>
+      <div class="card"><div class="head"><h2>Wind-shear index along the route</h2><span class="sub" id="bthr"></span></div>
+        <div id="bchart"></div></div>
+      <div class="card"><h2>Turbulence areas (moderate or worse)</h2><div class="scroll"><table id="bseg"></table></div></div>
+      <div class="card"><h2>SIGMETs in the weather bundle</h2><div class="scroll"><table id="bsig" class="nt"></table></div></div>
+      <div class="card"><h2>How turbulence was assessed</h2><div id="bassume" class="small"></div></div>
+    </div>
+  </section>
+  <section id="tab-terr" class="tab" hidden>
+    <div id="terr-empty" class="card"><h2>Terrain profile</h2><p class="sub">Load the content file (cfpWaypoints carry MORA and flight level).</p></div>
+    <div id="terr-body" hidden>
+      <div class="kpis" id="tkpis"></div>
+      <div class="card"><div class="head"><h2>Profile along the route</h2><span class="sub" id="tthr"></span></div>
+        <div id="tchart"></div>
+        <div class="sub">Estimated terrain = leg MORA minus the obstacle margin (an upper bound, not a measured elevation). Hover a step for the leg.</div></div>
+      <div class="card"><h2>Segments above the threshold</h2><div class="scroll"><table id="tseg"></table></div></div>
+      <div class="grid2">
+        <div class="card"><h2>Time and distance by band</h2><div class="scroll"><table id="tband"></table></div></div>
+        <div class="card"><h2>EDTO points (SETP / ETP / entry / exit)</h2><div class="scroll"><table id="tedto"></table></div></div></div>
+      <div class="card"><h2>How the terrain was derived</h2><div id="tassume" class="small"></div></div>
+    </div>
+  </section>
+
+  <section id="tab-set" class="tab" hidden>
+    <div class="card"><h2>Planning policy</h2><div id="policy" class="grid"></div></div>
+    <div class="card"><h2>Generic approach minima (placeholders)</h2>
+      <p class="sub">Replace with real values from your approach charts, per airport below.</p><div id="defaults" class="grid"></div></div>
+    <div class="card"><h2>Airport overrides</h2>
+      <table id="aptmin"></table>
+      <div class="row"><input id="newicao" placeholder="ICAO" maxlength="4" size="6"><button id="addapt">Add airport</button></div></div>
+    <div class="row"><button class="primary" id="savemin">Save and re-run</button><span id="minmsg" class="sub"></span></div>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

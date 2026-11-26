@@ -1,0 +1,43 @@
+{
+ "_readme": "Planning policy and airport minima. Values in 'defaults' are GENERIC PLACEHOLDERS, not published minima. Override per airport with the real figures from your approach charts and set \"confirmed\": true. h_ft = DA/H or MDA/H (ft), vis_m = RVR/VIS (m).",
+ "policy": {
+  "edto_window_after_min": 60,
+  "alt_window_pm_min": 60,
+  "airports_shift_to_takeoff": 0,
+  "tempo_policy": "marginal",
+  "cat2_planning_basis": "cat1",
+  "unknown_approach_as": "npa",
+  "takeoff_vis_m": 400,
+  "crosswind_limit_kt": 30,
+  "terrain_threshold_ft": 10000,
+  "mora_margin_ft_low": 1000,
+  "mora_margin_ft_high": 2000,
+  "mora_margin_switch_ft": 6000,
+  "turb_moderate_ws": 4,
+  "turb_severe_ws": 9,
+  "edto_threshold_min": 60
+ },
+ "defaults": {
+  "cat1": {
+   "h_ft": 200,
+   "vis_m": 550
+  },
+  "cat2": {
+   "h_ft": 100,
+   "vis_m": 300
+  },
+  "cat3": {
+   "h_ft": 0,
+   "vis_m": 75
+  },
+  "npa": {
+   "h_ft": 500,
+   "vis_m": 1600
+  },
+  "circling": {
+   "h_ft": 700,
+   "vis_m": 2400
+  }
+ },
+ "airports": {}
+}
